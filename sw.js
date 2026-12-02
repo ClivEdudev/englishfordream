@@ -1,7 +1,7 @@
 /* Inkwell offline: the library opens even with no internet after the first visit.
    Own files: served from the cache at once, refreshed in the background. c-ID API calls are never cached.
    Bump V when you change files so returning visitors get the new version. */
-const V = "inkwell-v2";
+const V = "inkwell-v3";
 const CORE = ["./", "index.html", "css/style.css", "js/data-1.js", "js/data-2.js", "js/data-3.js", "js/extras.js", "js/cid-connect.js", "js/app.js", "manifest.webmanifest", "icon.svg"];
 self.addEventListener("install", e => { e.waitUntil(caches.open(V).then(c => c.addAll(CORE)).then(() => self.skipWaiting())); });
 self.addEventListener("activate", e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== V).map(k => caches.delete(k)))).then(() => self.clients.claim())); });

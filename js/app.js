@@ -29,11 +29,13 @@ S.saved = Object.assign({ lessons: [], ex: [] }, S.saved); S.undone = S.undone |
 const saveLocal = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} };
 const save = () => { saveLocal(); Sync.mark(); };
 const stamp = k => { S.at[k] = Date.now(); };
-const today = () => new Date().toISOString().slice(0, 10);
+const dkey = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+const today = () => dkey(new Date());
 function touchDay() { S.days[today()] = (S.days[today()] || 0) + 1; save(); }
 function streak() {
   let n = 0; const d = new Date();
-  for (;;) { const k = d.toISOString().slice(0, 10); if (S.days[k]) { n++; d.setDate(d.getDate() - 1); } else break; }
+  if (!S.days[dkey(d)]) d.setDate(d.getDate() - 1);          /* not read yet today: the streak from yesterday still counts */
+  for (;;) { const k = dkey(d); if (S.days[k]) { n++; d.setDate(d.getDate() - 1); } else break; }
   return n;
 }
 
@@ -295,7 +297,7 @@ function lesson(id) {
   $("#mk").onclick = e => { setDone(l, !S.done[id]); e.currentTarget.classList.toggle("on", !!S.done[id]); };
   $$(".save").forEach(b => b.onclick = () => {
     const k = +b.dataset.k, a = S.saved.ex, j = a.findIndex(x => x.id === id && x.k === k);
-    if (j < 0) { a.push({ id, k, html: l.ex[k] }); b.textContent = "★"; b.classList.add("on"); toast("Saved to your margin notes ✦"); }
+    if (j < 0) { a.push({ id, k }); b.textContent = "★"; b.classList.add("on"); toast("Saved to your margin notes ✦"); }
     else { a.splice(j, 1); b.textContent = "☆"; b.classList.remove("on"); }
     stamp("saved"); save();
   });
@@ -339,7 +341,7 @@ function quiz(el, items, onDone) {
         $("#qs", el).innerHTML = `<div class="qscore"><div class="big">${right} / ${items.length}</div>
           <div>${pct === 1 ? "Flawless. Every word in its place." : pct >= .75 ? "Lovely work — this chapter is yours." : pct >= .5 ? "Nearly there. Read the formula again, then retry." : "Worth a slow second reading — no rush."}</div>
           <button class="btn ghost small" style="margin-top:.8rem;color:var(--paper);border-color:rgba(255,255,255,.3)" id="retry">Try again</button></div>`;
-        $("#retry", el).onclick = () => quiz(el, shuffle(items.slice()), onDone);
+        $("#retry", el).onclick = () => { quiz(el, shuffle(items.slice()), onDone); };
         if (pct === 1) confetti(14);
         onDone && onDone(right, items.length);
       }
@@ -417,7 +419,7 @@ function exam() {
     ${S.exams.length ? `<p style="margin-top:1rem">Best so far: <b>${best}%</b></p><div class="history">${S.exams.slice(-8).map(e => `<span>${e.d.slice(5)} · ${e.pct}% · ${e.band}</span>`).join("")}</div>` : ""}
     <div class="cta-row"><button class="btn primary" id="go">Begin the exam</button><button class="btn ghost" id="quick">Quick 10</button></div>
   </article></div>`);
-  $("#go").onclick = () => runExam(30, 30); $("#quick").onclick = () => runExam(10, 10);
+  $("#go").onclick = () => { runExam(30, 30); }; $("#quick").onclick = () => { runExam(10, 10); };
 }
 function runExam(N, mins) {
   // balanced: one question per lesson first, shuffled
@@ -483,7 +485,7 @@ function notes() {
       <div class="block-h"><h3>Bookmarked lessons</h3></div>
       ${ls.length ? `<ul class="note-list">${ls.map(l => `<li><a href="#l-${l.id}"><b style="font-family:var(--display)">${esc(l.t)}</b><div class="src">${ROMAN[l.ch.n]}. ${esc(l.ch.title)}</div></a><button data-rm="${l.id}" title="Remove">✕</button></li>`).join("")}</ul>` : `<p class="empty">Tap 🔖 on any lesson to keep it here.</p>`}
       <div class="block-h" style="margin-top:2rem"><h3>Saved sentences</h3></div>
-      ${S.saved.ex.length ? `<ul class="note-list">${S.saved.ex.map((e, i) => { const l = byId(e.id); return `<li><div>${e.html}<div class="src"><a href="#l-${e.id}">${l ? esc(l.t) : ""}</a></div></div><button data-ex="${i}" title="Remove">✕</button></li>`; }).join("")}</ul>` : `<p class="empty">Tap ☆ beside any example to save it.</p>`}
+      ${S.saved.ex.length ? `<ul class="note-list">${S.saved.ex.map((e, i) => { const l = byId(e.id); return `<li><div>${l && l.ex[e.k] ? l.ex[e.k] : esc(strip(e.html || ""))}<div class="src"><a href="#l-${e.id}">${l ? esc(l.t) : ""}</a></div></div><button data-ex="${i}" title="Remove">✕</button></li>`; }).join("")}</ul>` : `<p class="empty">Tap ☆ beside any example to save it.</p>`}
     </article>
     <article class="paper" style="grid-column:1/-1">
       <div class="block-h"><h3>Questions for Clive</h3></div>
@@ -493,7 +495,7 @@ function notes() {
     <article class="paper">
       <div class="block-h"><h3>My grammar notebook</h3></div>
       <p style="font-size:.85rem;color:var(--ink2);margin-bottom:.8rem">Write rules in your own words, new words, sentences from the books you're reading. Saved automatically.</p>
-      <textarea class="notebook" id="nb" placeholder="e.g. 'despite' + noun, 'although' + sentence…">${esc(S.notebook)}</textarea>
+      <textarea class="notebook" id="nb" maxlength="20000" placeholder="e.g. 'despite' + noun, 'although' + sentence…">${esc(S.notebook)}</textarea>
     </article>
   </div>`);
   $("#nb").addEventListener("input", e => { S.notebook = e.target.value; stamp("notebook"); save(); });
@@ -522,7 +524,8 @@ function plate() {
       ${doneCount() === LESSONS.length ? `<div class="cta-row"><button class="btn primary small" id="cert">View certificate</button></div>` : ""}
     </div>
   </article></div>`);
-  $("#nm").oninput = e => { S.name = e.target.value.trim(); stamp("prefs"); save(); $(".plate-art .nm").textContent = S.name || "—"; };
+  $("#nm").oninput = e => { const v = e.target.value.replace(/\s+/g, " ").trim(); if (!v) return; S.name = v.slice(0, 30); stamp("prefs"); save(); $(".plate-art .nm").textContent = S.name; };
+  $("#nm").onblur = e => { e.target.value = S.name; };
   $("#ed").onchange = e => { S.examDate = e.target.value || DEF.examDate; stamp("prefs"); save(); toast("Exam date saved"); };
   cidPanel($("#cidp"));
   $$("[data-th]").forEach(b => b.onclick = () => { S.theme = b.dataset.th; save(); applyLook(); plate(); });
@@ -558,9 +561,11 @@ function certificate() {
 }
 
 /* ---------- welcome (ex libris) ---------- */
-function welcome() {
+async function welcome() {
   if (S.name) return;
-  if (CIDok() && CID.user && CID.user.name) { S.name = String(CID.user.name).slice(0, 30); stamp("prefs"); save(); route(true); return; }
+  if (CIDok()) await Promise.race([Sync.ready, new Promise(r => setTimeout(r, 5000))]);
+  if (S.name) return softRefresh();
+  if (CIDok() && CID.user && CID.user.name) { S.name = String(CID.user.name).slice(0, 30); saveLocal(); softRefresh(); return; }   /* no stamp: a name saved in her c-ID wins */
   $("#modal").dataset.lock = "1";
   modal(`<div style="text-align:center"><div class="eyebrow" style="color:var(--accent)">Ex Libris</div>
     <h2 style="margin:.4rem 0">This library belongs to…</h2>
@@ -572,7 +577,8 @@ function welcome() {
     const keep = () => { const v = $("#wn", m).value.trim(); if (!v) { $("#wn", m).focus(); toast("Just your name — for the bookplate"); return false; }
       S.name = v; S.examDate = $("#wd", m).value || DEF.examDate; stamp("prefs"); save(); return v; };
     const go = () => { const v = keep(); if (!v) return; closeModal(); route(); toast(`Welcome to your library, ${v} ❦`); };
-    $("#wgo", m).onclick = go; $("#wn", m).onkeydown = e => e.key === "Enter" && go();
+    $("#wgo", m).onclick = go;
+    $("#wn", m).addEventListener("keydown", e => { if (e.key === "Enter" && !e.isComposing) { e.preventDefault(); go(); } });
     $("#wcid", m).onclick = () => { if (keep()) cidSignIn(); };
     if (window.CID && CID.user && CID.user.name) $("#wn", m).value = CID.user.name;
     setTimeout(() => $("#wn", m).focus(), 400);
@@ -636,7 +642,7 @@ function opening(done) {
   const f = LIB.fixes[Math.floor(Math.random() * LIB.fixes.length)];
   const line = $("#opLine");
   const full = [f[0], f[1], f[3]];
-  line.innerHTML = `<span id="a"></span> <span class="wrong" id="w"></span> <span class="fix" id="fx">${esc(f[2])}</span> <span id="c"></span>`;
+  line.innerHTML = `<span id="a"></span> <span class="wrong" id="w"></span> <span class="fix" id="fx">${esc(f[2])}</span>${/^[?.!,]/.test(full[2]) ? "" : " "}<span id="c"></span>`;
   const type = (el, txt, ms) => new Promise(r => { let i = 0; const iv = setInterval(() => { el.textContent = txt.slice(0, ++i); if (i >= txt.length) { clearInterval(iv); r(); } }, ms); });
   (async () => {
     await type($("#a"), full[0], 45); await type($("#w"), full[1], 45); await type($("#c"), full[2], 35);
@@ -696,8 +702,10 @@ function report() {
     weak: weak().map(l => l.t), streak: streak(), last: last ? last.t : "", exam: `${daysLeft()} days (${S.examDate})`, at: Date.now() };
 }
 
+let readyDone; 
 const Sync = {
   m: lget(SYNCK, { t: 0, dirty: false, last: 0, err: "" }), timer: null, busy: false, wait: 0,
+  ready: new Promise(r => { readyDone = r; }),
   keep() { lset(SYNCK, this.m); paintSync(); },
   mark() { this.m.dirty = true; this.keep(); clearTimeout(this.timer); this.timer = setTimeout(() => this.push(), 2500); },
   later() { clearTimeout(this.timer); this.wait = Math.min(this.wait ? this.wait * 2 : 8000, 120000); this.timer = setTimeout(() => this.push(), this.wait); },
@@ -712,6 +720,7 @@ const Sync = {
         if (JSON.stringify(shareable()) !== before) { softRefresh(); }
         if (JSON.stringify(shareable()) !== JSON.stringify(j.data.state)) this.m.dirty = true;
       } else { this.m.t = 0; this.m.dirty = true; }
+      this.m.err = ""; if (!this.m.dirty) this.m.last = Date.now();
       this.keep();
     } catch (e) { this.m.err = "offline"; this.keep(); }
   },
@@ -775,7 +784,7 @@ function syncLabel() {
   const m = Sync.m, waiting = Ask.out.filter(q => q.st === "wait").length;
   if (navigator.onLine === false || m.err === "offline") return `<span class="dot wait"></span>No internet · saved here, sends by itself later${waiting ? ` · ${waiting} question${waiting > 1 ? "s" : ""} waiting` : ""}`;
   if (m.err === "signin") return `<span class="dot off"></span>Sign in with c-ID again to keep syncing`;
-  if (m.dirty) return `<span class="dot wait"></span>Syncing…`;
+  if (m.dirty || !m.last) return `<span class="dot wait"></span>Syncing…`;
   return `<span class="dot ok"></span>Synced to your c-ID ${ago(m.last)} · Clive can see it`;
 }
 function paintSync() { $$("[data-sync]").forEach(el => { el.innerHTML = syncLabel(); }); }
@@ -834,7 +843,7 @@ function cidPanel(el) {
 }
 
 function startSync() {
-  if (!window.CID) { paintSync(); return; }
+  if (!window.CID) { paintSync(); readyDone(); return; }
   CID.init({ app: "dream", name: "English for Dream" }).then(async u => {
     CID.bar({ position: "left:12px;bottom:12px", mobile: "left:auto;right:10px;top:10px;bottom:auto" });
     if (CID.error) toast(CID.error);
@@ -843,7 +852,9 @@ function startSync() {
       if (!S.name && u.name) { S.name = String(u.name).slice(0, 30); stamp("prefs"); saveLocal(); }
       closeModal();
     }
-    if (CIDok()) { await Sync.pull(); await Sync.push(); Ask.flush(); }
+    if (CIDok()) { await Sync.pull(); readyDone(); await Sync.push(); Ask.flush(); }
+    readyDone();
+    if (S.name && $("#wn")) { closeModal(); toast(`Welcome back, ${S.name} ❦`); }
     softRefresh();
   });
   addEventListener("online", () => { Sync.wait = 0; Sync.m.err = ""; Sync.pull().then(() => Sync.push()); Ask.flush(); });

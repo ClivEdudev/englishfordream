@@ -425,3 +425,9 @@ html[data-motion="off"] *,html[data-motion="off"] *::before,html[data-motion="of
 .cidav{display:grid;place-items:center;background:linear-gradient(120deg,#6c4ff0,#22cfc6);color:#fff;font-family:var(--display);font-size:1.4rem}
 .cidbtns{display:flex;gap:.4rem;flex-wrap:wrap}
 @media (max-width:640px){.connect{margin-top:-1rem}.msg{max-width:94%}body:has(#cid-bar:not([style*="none"])) .mark span{display:none}}
+@media (max-width:640px){
+  .set{grid-template-columns:1fr;gap:.5rem}
+  .set .field{max-width:none}
+  .set .seg,.set .swatches{justify-self:start}
+  .set .switch,.set input[type=range]{justify-self:start}
+}
