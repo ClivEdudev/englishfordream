@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Inkwell — A Grammar Library</title>
+<meta name="description" content="Eighteen chapters of English grammar, B1 to C1, every tense included — a self-study library for the CEFR exam.">
+<meta name="theme-color" content="#16110c">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'><rect width='64' height='64' rx='14' fill='%2316110c'/><path d='M20 46 L32 14 L44 46 Q32 40 20 46Z' fill='%23c9a35a'/><circle cx='32' cy='36' r='3' fill='%2316110c'/></svg>">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Caveat:wght@500;700&family=Fraunces:ital,opsz,wght@0,9..144,300..800;1,9..144,300..700&family=Literata:ital,opsz,wght@0,7..72,400;0,7..72,600;1,7..72,400&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <canvas id="dust" aria-hidden="true"></canvas>
+  <div class="lamp" aria-hidden="true"></div>
+  <div class="grain" aria-hidden="true"></div>
+
+  <!-- Opening: a sentence corrects itself -->
+  <div id="opening" aria-hidden="true">
+    <div class="op-inner">
+      <svg class="op-quill" viewBox="0 0 64 64"><path d="M50 6C34 10 22 24 16 44l-4 12 6-8C30 44 44 30 50 6Z" fill="none" stroke="currentColor" stroke-width="2"/><path d="M16 44 36 22" stroke="currentColor" stroke-width="1.5"/></svg>
+      <p class="op-line" id="opLine"></p>
+      <p class="op-cap">Inkwell · a grammar library</p>
+    </div>
+  </div>
+
+  <!-- Bookmark ribbon navigation -->
+  <nav class="ribbons" aria-label="Main">
+    <a href="#shelf" data-r="shelf" class="ribbon" style="--c:var(--r1)"><span class="r-ico">❦</span><span class="r-txt">Shelf</span></a>
+    <a href="#atlas" data-r="atlas" class="ribbon" style="--c:var(--r2)"><span class="r-ico">⟡</span><span class="r-txt">Atlas</span></a>
+    <a href="#exam" data-r="exam" class="ribbon" style="--c:var(--r3)"><span class="r-ico">✎</span><span class="r-txt">Exam</span></a>
+    <a href="#notes" data-r="notes" class="ribbon" style="--c:var(--r4)"><span class="r-ico">✦</span><span class="r-txt">Notes</span></a>
+    <a href="#me" data-r="me" class="ribbon" style="--c:var(--r5)"><span class="r-ico">✧</span><span class="r-txt">Bookplate</span></a>
+  </nav>
+
+  <a href="#shelf" class="mark" aria-label="Inkwell home">
+    <svg viewBox="0 0 40 40"><path d="M12 30 L20 6 L28 30 Q20 26 12 30Z" fill="currentColor"/><circle cx="20" cy="23" r="2" fill="var(--bg)"/></svg>
+    <span>Inkwell</span>
+  </a>
+
+  <div class="readbar" id="readbar"></div>
+  <main id="app" tabindex="-1"></main>
+
+  <footer class="colophon">
+    <span>Bound by hand by <b>Clive</b> · <a href="https://t.me/clive077" target="_blank" rel="noopener">Telegram @clive077</a></span>
+    <span class="dim">Progress lives on this device only.</span>
+  </footer>
+
+  <!-- book-opening overlay -->
+  <div id="opener" aria-hidden="true"><div class="ob"><div class="ob-page"></div><div class="ob-cover"><span class="ob-num"></span><span class="ob-title"></span></div></div></div>
+  <div id="toast" role="status" aria-live="polite"></div>
+  <div id="modal" role="dialog" aria-modal="true" hidden></div>
+
+  <script src="js/data-1.js"></script>
+  <script src="js/data-2.js"></script>
+  <script src="js/data-3.js"></script>
+  <script src="js/extras.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>
