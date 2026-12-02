@@ -393,3 +393,35 @@ html[data-motion="off"] *,html[data-motion="off"] *::before,html[data-motion="of
 @media (prefers-reduced-motion:reduce){
   *,*::before,*::after{animation-duration:.001s!important;transition-duration:.001s!important}
 }
+
+/* ---------- c-ID, sync and questions ---------- */
+.syncline{position:relative;margin-top:.6rem;font-size:.72rem;color:var(--ink2);font-family:var(--body);line-height:1.35}
+.syncline a,.connect a{color:var(--accent)}
+.dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:.4rem;vertical-align:1px;background:#999}
+.dot.ok{background:#3f9a5f;box-shadow:0 0 0 3px rgba(63,154,95,.2)}
+.dot.wait{background:#d49a2a;animation:pulse 1.4s infinite}
+.dot.off{background:#b0a08a}
+.colophon [data-sync]{font-size:.72rem}
+.colophon [data-sync] a{color:var(--gold)}
+.connect{display:flex;gap:1.2rem;align-items:center;justify-content:space-between;flex-wrap:wrap;margin:-2rem 0 3rem;padding:1.1rem 1.3rem;border:1px dashed var(--gold);border-radius:10px;font-size:.92rem;color:var(--dim)}
+.connect b{color:var(--text)}
+.connect>div{flex:1 1 320px}
+.askbox textarea.field{max-width:none;width:100%;resize:vertical;font-size:1rem;line-height:1.5;background:rgba(255,255,255,.5)}
+.askrow{display:flex;justify-content:space-between;align-items:center;gap:.8rem;margin-top:.6rem;flex-wrap:wrap}
+.small{font-size:.78rem}
+.paper .dim{color:var(--ink2)}
+.paper .dim a{color:var(--accent)}
+.thread{display:flex;flex-direction:column;gap:.55rem;margin-top:1rem}
+.msg{max-width:85%;padding:.6rem .9rem;border-radius:14px;font-size:.95rem;line-height:1.45}
+.msg small{display:block;font-size:.68rem;opacity:.7;margin-top:.25rem}
+.msg.me{align-self:flex-end;background:var(--accent);color:#fbf1dc;border-bottom-right-radius:4px}
+.msg.him{align-self:flex-start;background:var(--paper2);border:1px solid rgba(43,32,22,.15);border-bottom-left-radius:4px}
+.msg.him::before{content:"Clive";display:block;font-family:var(--hand);font-size:1.1rem;color:var(--accent);line-height:1}
+.cidbox{display:flex;gap:1rem;align-items:center;flex-wrap:wrap;padding:1rem 1.1rem;margin-bottom:.6rem;border-radius:12px;background:linear-gradient(120deg,rgba(108,79,240,.1),rgba(34,207,198,.1));border:1px solid rgba(108,79,240,.25)}
+.cidbox>div{flex:1 1 220px}
+.cidbox p{font-size:.85rem;color:var(--ink2);margin-top:.2rem}
+.cidbox small{display:block;font-family:var(--display);letter-spacing:.08em;color:var(--ink2)}
+.cidbox img,.cidav{width:54px;height:54px;border-radius:50%;object-fit:cover;flex:none}
+.cidav{display:grid;place-items:center;background:linear-gradient(120deg,#6c4ff0,#22cfc6);color:#fff;font-family:var(--display);font-size:1.4rem}
+.cidbtns{display:flex;gap:.4rem;flex-wrap:wrap}
+@media (max-width:640px){.connect{margin-top:-1rem}.msg{max-width:94%}body:has(#cid-bar:not([style*="none"])) .mark span{display:none}}

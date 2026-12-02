@@ -22,11 +22,13 @@ const strip = h => h.replace(/<[^>]+>/g, "");
 /* ---------- state ---------- */
 const KEY = "inkwell.v1";
 const DEF = { name: "", examDate: "2027-03-20", theme: "night", accent: "burgundy", reading: false, motion: true, uzOpen: false, fs: 18,
-  done: {}, scores: {}, saved: { lessons: [], ex: [] }, notebook: "", exams: [], days: {}, last: null, certShown: false };
+  done: {}, undone: {}, scores: {}, saved: { lessons: [], ex: [] }, notebook: "", exams: [], days: {}, last: null, certShown: false, at: {} };
 let S;
 try { S = Object.assign({}, DEF, JSON.parse(localStorage.getItem(KEY) || "{}")); } catch (e) { S = { ...DEF }; }
-S.saved = Object.assign({ lessons: [], ex: [] }, S.saved);
-const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} };
+S.saved = Object.assign({ lessons: [], ex: [] }, S.saved); S.undone = S.undone || {}; S.at = S.at || {};
+const saveLocal = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} };
+const save = () => { saveLocal(); Sync.mark(); };
+const stamp = k => { S.at[k] = Date.now(); };
 const today = () => new Date().toISOString().slice(0, 10);
 function touchDay() { S.days[today()] = (S.days[today()] || 0) + 1; save(); }
 function streak() {
@@ -97,14 +99,15 @@ const routes = [
   [/^atlas$/, atlas], [/^exam$/, exam], [/^notes$/, notes], [/^me$/, plate]
 ];
 let cleanup = null;
-function route() {
+function route(soft) {
+  soft = soft === true;
   if (cleanup) { cleanup(); cleanup = null; }
   const path = location.hash.replace(/^#\/?/, "");
   const hit = routes.find(([re]) => re.test(path)); if (hit) hit[1](...path.match(hit[0]).slice(1)); else home();
   const r = ["atlas", "exam", "notes", "me"].includes(path) ? path : "shelf";
   $$(".ribbon").forEach(a => a.classList.toggle("on", a.dataset.r === r));
-  window.scrollTo({ top: 0, behavior: "instant" in window ? "instant" : "auto" });
-  app.focus({ preventScroll: true });
+  if (typeof paintSync === "function") try { paintSync(); } catch (e) {}
+  if (!soft) { window.scrollTo({ top: 0, behavior: "instant" in window ? "instant" : "auto" }); app.focus({ preventScroll: true }); }
   readbar();
 }
 window.addEventListener("hashchange", route);
@@ -136,9 +139,15 @@ function home() {
         <div><div class="k">Reading streak</div><div class="v">${streak()}<small> day${streak() === 1 ? "" : "s"}</small></div></div>
       </div>
       <p class="lc-note">${paceText()}</p>
+      <p class="syncline" data-sync>${syncLabel()}</p>
       <span class="stamp">CEFR · Spring</span>
     </aside>
   </section>
+
+  ${!CIDok() ? `<section class="connect">
+    <div><b>Let Clive follow your reading.</b> Sign in once with your c-ID (through Telegram, @clivedubot). Your progress saves to your c-ID, and you can ask Clive questions from any lesson.</div>
+    <button class="btn primary small" data-cidin>Sign in with c-ID</button>
+  </section>` : ""}
 
   <section class="lotd">
     <div class="qmark">“</div>
@@ -177,6 +186,7 @@ function home() {
   </section>` : ""}
   `);
   bindSpines();
+  $$("[data-cidin]").forEach(b => b.onclick = cidSignIn);
 }
 
 function bindSpines() {
@@ -268,6 +278,8 @@ function lesson(id) {
 
       <div class="block"><div class="block-h"><h3>Test yourself</h3></div><div id="quiz"></div></div>
 
+      <div class="block"><div class="block-h"><h3>Ask Clive</h3></div><div id="ask"></div></div>
+
       <div class="pager">
         ${prev ? `<a href="#l-${prev.id}"><small>← Previous</small><span>${esc(prev.t)}</span></a>` : "<span></span>"}
         ${next ? `<a class="next" href="#l-${next.id}"><small>Next →</small><span>${esc(next.t)}</span></a>` : `<a class="next" href="#exam"><small>The end →</small><span>Take the mock exam</span></a>`}
@@ -277,7 +289,7 @@ function lesson(id) {
 
   $("#bm").onclick = e => {
     const a = S.saved.lessons; const k = a.indexOf(id);
-    k < 0 ? a.push(id) : a.splice(k, 1); save();
+    k < 0 ? a.push(id) : a.splice(k, 1); stamp("saved"); save();
     e.currentTarget.classList.toggle("on", k < 0); toast(k < 0 ? "Bookmarked 🔖" : "Bookmark removed");
   };
   $("#mk").onclick = e => { setDone(l, !S.done[id]); e.currentTarget.classList.toggle("on", !!S.done[id]); };
@@ -285,15 +297,16 @@ function lesson(id) {
     const k = +b.dataset.k, a = S.saved.ex, j = a.findIndex(x => x.id === id && x.k === k);
     if (j < 0) { a.push({ id, k, html: l.ex[k] }); b.textContent = "★"; b.classList.add("on"); toast("Saved to your margin notes ✦"); }
     else { a.splice(j, 1); b.textContent = "☆"; b.classList.remove("on"); }
-    save();
+    stamp("saved"); save();
   });
+  askBox($("#ask"), l);
   quiz($("#quiz"), l.q.map(q => ({ q, l })), (s, t) => {
-    S.scores[id] = { s, t }; save();
+    S.scores[id] = { s, t, at: Date.now() }; save();
     if (s / t >= .75 && !S.done[id]) { setDone(l, true); $("#mk").classList.add("on"); }
   });
 }
 function setDone(l, v) {
-  if (v) S.done[l.id] = true; else delete S.done[l.id];
+  if (v) { S.done[l.id] = Date.now(); delete S.undone[l.id]; } else { delete S.done[l.id]; S.undone[l.id] = Date.now(); }
   save();
   if (v) {
     toast(`“${l.t}” — read ✓`);
@@ -441,7 +454,7 @@ function runExam(N, mins) {
     if (finished) return; finished = true; clearInterval(iv);
     const right = picks.filter((p, i) => ans[i] === p.q[2]).length, pct = Math.round(right / N * 100);
     const band = pct >= 85 ? "C1" : pct >= 65 ? "B2" : pct >= 40 ? "B1" : "A2";
-    S.exams.push({ d: today(), pct, band, n: N }); touchDay(); save();
+    S.exams.push({ d: today(), pct, band, n: N, at: Date.now() }); touchDay(); save();
     const byCh = {};
     picks.forEach((p, i) => { const k = p.l.ch.n; byCh[k] = byCh[k] || { r: 0, t: 0, c: p.l.ch }; byCh[k].t++; if (ans[i] === p.q[2]) byCh[k].r++; });
     const wrong = picks.map((p, i) => ({ ...p, a: ans[i] })).filter(p => p.a !== p.q[2]);
@@ -472,15 +485,21 @@ function notes() {
       <div class="block-h" style="margin-top:2rem"><h3>Saved sentences</h3></div>
       ${S.saved.ex.length ? `<ul class="note-list">${S.saved.ex.map((e, i) => { const l = byId(e.id); return `<li><div>${e.html}<div class="src"><a href="#l-${e.id}">${l ? esc(l.t) : ""}</a></div></div><button data-ex="${i}" title="Remove">✕</button></li>`; }).join("")}</ul>` : `<p class="empty">Tap ☆ beside any example to save it.</p>`}
     </article>
+    <article class="paper" style="grid-column:1/-1">
+      <div class="block-h"><h3>Questions for Clive</h3></div>
+      <p style="font-size:.88rem;color:var(--ink2);margin-bottom:1rem">Stuck on something? Ask here. Clive gets it in Telegram, and his answer arrives in your @clivedubot chat and on this page.</p>
+      <div id="askn"></div>
+    </article>
     <article class="paper">
       <div class="block-h"><h3>My grammar notebook</h3></div>
       <p style="font-size:.85rem;color:var(--ink2);margin-bottom:.8rem">Write rules in your own words, new words, sentences from the books you're reading. Saved automatically.</p>
       <textarea class="notebook" id="nb" placeholder="e.g. 'despite' + noun, 'although' + sentence…">${esc(S.notebook)}</textarea>
     </article>
   </div>`);
-  $("#nb").addEventListener("input", e => { S.notebook = e.target.value; save(); });
-  $$("[data-rm]").forEach(b => b.onclick = () => { S.saved.lessons = S.saved.lessons.filter(x => x !== b.dataset.rm); save(); notes(); });
-  $$("[data-ex]").forEach(b => b.onclick = () => { S.saved.ex.splice(+b.dataset.ex, 1); save(); notes(); });
+  $("#nb").addEventListener("input", e => { S.notebook = e.target.value; stamp("notebook"); save(); });
+  $$("[data-rm]").forEach(b => b.onclick = () => { S.saved.lessons = S.saved.lessons.filter(x => x !== b.dataset.rm); stamp("saved"); save(); notes(); });
+  $$("[data-ex]").forEach(b => b.onclick = () => { S.saved.ex.splice(+b.dataset.ex, 1); stamp("saved"); save(); notes(); });
+  askBox($("#askn"), null);
 }
 
 /* ---------- BOOKPLATE (settings) ---------- */
@@ -488,6 +507,7 @@ function plate() {
   const sw = { burgundy: "#8e2f2f", emerald: "#2e6b4f", sapphire: "#2e4a8a", plum: "#6b2e6b", gold: "#9c7426" };
   view(`<div class="plate"><article class="paper">
     <div class="plate-art"><div class="ex">EX · LIBRIS</div><div class="orn">❦</div><div class="nm">${esc(S.name || "—")}</div><div style="font-size:.75rem;color:var(--ink2)">${doneCount()} of ${LESSONS.length} lessons read · ${S.exams.length} mock exam${S.exams.length === 1 ? "" : "s"}</div></div>
+    <div id="cidp"></div>
     <div class="set"><label>Name on the bookplate<small>Shown on your shelves and certificate</small></label><input class="field" id="nm" value="${esc(S.name)}" maxlength="30"></div>
     <div class="set"><label>CEFR exam date<small>For the countdown and reading pace</small></label><input class="field" type="date" id="ed" value="${S.examDate}"></div>
     <div class="set"><label>Light<small>Candlelight for night reading, daylight for mornings</small></label><div class="seg"><button data-th="night" class="${S.theme === "night" ? "on" : ""}">🕯 Candle</button><button data-th="day" class="${S.theme === "day" ? "on" : ""}">☀ Day</button></div></div>
@@ -502,8 +522,9 @@ function plate() {
       ${doneCount() === LESSONS.length ? `<div class="cta-row"><button class="btn primary small" id="cert">View certificate</button></div>` : ""}
     </div>
   </article></div>`);
-  $("#nm").oninput = e => { S.name = e.target.value.trim(); save(); $(".plate-art .nm").textContent = S.name || "—"; };
-  $("#ed").onchange = e => { S.examDate = e.target.value || DEF.examDate; save(); toast("Exam date saved"); };
+  $("#nm").oninput = e => { S.name = e.target.value.trim(); stamp("prefs"); save(); $(".plate-art .nm").textContent = S.name || "—"; };
+  $("#ed").onchange = e => { S.examDate = e.target.value || DEF.examDate; stamp("prefs"); save(); toast("Exam date saved"); };
+  cidPanel($("#cidp"));
   $$("[data-th]").forEach(b => b.onclick = () => { S.theme = b.dataset.th; save(); applyLook(); plate(); });
   $$("[data-ac]").forEach(b => b.onclick = () => { S.accent = b.dataset.ac; save(); applyLook(); plate(); });
   $("#fs").oninput = e => { S.fs = +e.target.value; save(); applyLook(); e.target.closest(".set").querySelector("small").textContent = S.fs + "px"; };
@@ -515,10 +536,10 @@ function plate() {
   };
   $("#exp").onclick = async () => { const code = btoa(unescape(encodeURIComponent(JSON.stringify(S)))); try { await navigator.clipboard.writeText(code); toast("Progress code copied"); } catch (e) { modal(`<h2>Your code</h2><textarea class="field" style="max-width:none;height:160px">${code}</textarea>`); } };
   $("#imp").onclick = () => modal(`<h2>Paste your code</h2><textarea class="field" id="code" style="max-width:none;height:140px"></textarea><div class="cta-row"><button class="btn primary" id="ok">Restore</button></div>`, m => {
-    $("#ok", m).onclick = () => { try { S = Object.assign({}, DEF, JSON.parse(decodeURIComponent(escape(atob($("#code", m).value.trim()))))); save(); applyLook(); closeModal(); toast("Progress restored ✦"); plate(); } catch (e) { toast("That code didn't work"); } };
+    $("#ok", m).onclick = () => { try { S = Object.assign({}, DEF, JSON.parse(decodeURIComponent(escape(atob($("#code", m).value.trim()))))); S.undone = S.undone || {}; S.at = S.at || {}; save(); applyLook(); closeModal(); toast("Progress restored ✦"); plate(); } catch (e) { toast("That code didn't work"); } };
   });
   $("#rst").onclick = () => modal(`<h2>Start over?</h2><p>This clears every read lesson, score and note on this device.</p><div class="cta-row"><button class="btn primary" id="y" style="background:var(--bad)">Clear everything</button><button class="btn ghost" id="n">Keep my library</button></div>`, m => {
-    $("#y", m).onclick = () => { S = { ...DEF, saved: { lessons: [], ex: [] }, days: {}, done: {}, scores: {}, exams: [] }; save(); applyLook(); closeModal(); location.hash = "#shelf"; welcome(); };
+    $("#y", m).onclick = () => { S = { ...DEF, saved: { lessons: [], ex: [] }, days: {}, done: {}, undone: {}, scores: {}, exams: [], at: {} }; saveLocal(); Sync.push(true); applyLook(); closeModal(); location.hash = "#shelf"; welcome(); };
     $("#n", m).onclick = closeModal;
   });
   $("#cert") && ($("#cert").onclick = certificate);
@@ -539,16 +560,21 @@ function certificate() {
 /* ---------- welcome (ex libris) ---------- */
 function welcome() {
   if (S.name) return;
+  if (CIDok() && CID.user && CID.user.name) { S.name = String(CID.user.name).slice(0, 30); stamp("prefs"); save(); route(true); return; }
   $("#modal").dataset.lock = "1";
   modal(`<div style="text-align:center"><div class="eyebrow" style="color:var(--accent)">Ex Libris</div>
     <h2 style="margin:.4rem 0">This library belongs to…</h2>
     <p style="color:var(--ink2)">Eighteen chapters of English grammar — every tense, B1 to C1 — bound for one reader. Write your name on the bookplate.</p>
     <input class="name-in" id="wn" maxlength="30" placeholder="your name" autocomplete="given-name">
     <div class="row" style="text-align:left"><label>When is your CEFR exam? (a guess is fine)</label><input class="field" type="date" id="wd" value="${S.examDate}"></div>
-    <div class="cta-row" style="justify-content:center"><button class="btn primary" id="wgo">Open the library ❦</button></div></div>`, m => {
-    const go = () => { const v = $("#wn", m).value.trim(); if (!v) { $("#wn", m).focus(); toast("Just your name — for the bookplate"); return; }
-      S.name = v; S.examDate = $("#wd", m).value || DEF.examDate; save(); closeModal(); route(); toast(`Welcome to your library, ${v} ❦`); };
+    <div class="cta-row" style="justify-content:center"><button class="btn primary" id="wcid">Sign in with c-ID ✦</button><button class="btn ghost" id="wgo">Later — just open it</button></div>
+    <p style="font-size:.78rem;color:var(--ink2);margin-top:1rem">c-ID signs you in through Telegram (@clivedubot). Your progress is kept safe and Clive can see how you're doing and answer your questions.</p></div>`, m => {
+    const keep = () => { const v = $("#wn", m).value.trim(); if (!v) { $("#wn", m).focus(); toast("Just your name — for the bookplate"); return false; }
+      S.name = v; S.examDate = $("#wd", m).value || DEF.examDate; stamp("prefs"); save(); return v; };
+    const go = () => { const v = keep(); if (!v) return; closeModal(); route(); toast(`Welcome to your library, ${v} ❦`); };
     $("#wgo", m).onclick = go; $("#wn", m).onkeydown = e => e.key === "Enter" && go();
+    $("#wcid", m).onclick = () => { if (keep()) cidSignIn(); };
+    if (window.CID && CID.user && CID.user.name) $("#wn", m).value = CID.user.name;
     setTimeout(() => $("#wn", m).focus(), 400);
   });
 }
@@ -621,8 +647,222 @@ function opening(done) {
   o.addEventListener("click", () => { o.classList.add("done"); done(); }, { once: true });
 }
 
+/* ---------- c-ID: progress to Clive, offline first ----------
+   Everything is saved on this device first. When there's internet, changes go to her c-ID
+   (clivedu.me/api, app "dream") and @clivedubot tells Clive. With no internet nothing is lost:
+   changes and questions wait in localStorage and go out by themselves once she's back online. */
+const CIDok = () => !!(window.CID && CID.token);
+const OUTBOX = "inkwell.outbox", INBOX = "inkwell.inbox", SYNCK = "inkwell.sync";
+const lget = (k, d) => { try { return JSON.parse(localStorage.getItem(k) || "null") || d; } catch (e) { return d; } };
+const lset = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} };
+function cidSignIn() {
+  if (!window.CID) return toast("c-ID couldn't load. Check your internet and reload the page.");
+  if (navigator.onLine === false) return toast("You're offline. Sign in when you have internet — your reading is saved here meanwhile.");
+  CID.signIn();
+}
+function ago(t) { if (!t) return ""; const m = Math.round((Date.now() - t) / 60e3); return m < 1 ? "just now" : m < 60 ? m + " min ago" : m < 1440 ? Math.round(m / 60) + " h ago" : Math.round(m / 1440) + " d ago"; }
+
+/* merge two copies of the library (this device + her c-ID) without losing anything */
+function mergeState(a, b) {
+  if (!b) return a;
+  const o = Object.assign({}, a);
+  const lastDone = (x, id) => Math.max(+((x.done || {})[id]) || 0, 0), lastUndo = (x, id) => +((x.undone || {})[id]) || 0;
+  const ids = new Set([...Object.keys(a.done || {}), ...Object.keys(b.done || {}), ...Object.keys(a.undone || {}), ...Object.keys(b.undone || {})]);
+  o.done = {}; o.undone = {};
+  ids.forEach(id => {
+    const d = Math.max(lastDone(a, id), lastDone(b, id)), u = Math.max(lastUndo(a, id), lastUndo(b, id));
+    if (d && d >= u) o.done[id] = d; else if (u) o.undone[id] = u;
+  });
+  o.scores = Object.assign({}, b.scores || {});
+  Object.entries(a.scores || {}).forEach(([k, v]) => { const w = o.scores[k]; if (!w || (v.at || 0) >= (w.at || 0)) o.scores[k] = v; });
+  const ek = e => [e.d, e.pct, e.n, e.at || 0].join("|"), seen = new Set(), ex = [];
+  [...(b.exams || []), ...(a.exams || [])].forEach(e => { if (!seen.has(ek(e))) { seen.add(ek(e)); ex.push(e); } });
+  o.exams = ex.sort((x, y) => (x.at || 0) - (y.at || 0) || x.d.localeCompare(y.d)).slice(-200);
+  o.days = Object.assign({}, b.days || {}); Object.entries(a.days || {}).forEach(([k, v]) => { o.days[k] = Math.max(v, o.days[k] || 0); });
+  const at = Object.assign({}, b.at || {}); Object.entries(a.at || {}).forEach(([k, v]) => { at[k] = Math.max(v, at[k] || 0); });
+  const pick = (k, fields) => { if (((b.at || {})[k] || 0) > ((a.at || {})[k] || 0)) fields.forEach(f => { if (b[f] !== undefined) o[f] = b[f]; }); };
+  pick("prefs", ["name", "examDate"]); pick("saved", ["saved"]); pick("notebook", ["notebook"]);
+  o.at = at; if (!a.last && b.last) o.last = b.last;
+  return o;
+}
+const SYNCED = ["name", "examDate", "done", "undone", "scores", "exams", "days", "saved", "notebook", "last", "at"];
+const shareable = () => { const x = {}; SYNCED.forEach(k => { x[k] = S[k]; }); return x; };
+function report() {
+  const last = S.last && byId(S.last);
+  return { name: S.name, total: LESSONS.length,
+    done: LESSONS.filter(l => S.done[l.id]).map(l => [l.id, l.t]),
+    chapters: CH.map(c => [c.n, c.title, c.lessons.filter(l => S.done[l.id]).length, c.lessons.length]),
+    exams: S.exams.slice(-200).map(e => ({ d: e.d, pct: e.pct, band: e.band, n: e.n })),
+    weak: weak().map(l => l.t), streak: streak(), last: last ? last.t : "", exam: `${daysLeft()} days (${S.examDate})`, at: Date.now() };
+}
+
+const Sync = {
+  m: lget(SYNCK, { t: 0, dirty: false, last: 0, err: "" }), timer: null, busy: false, wait: 0,
+  keep() { lset(SYNCK, this.m); paintSync(); },
+  mark() { this.m.dirty = true; this.keep(); clearTimeout(this.timer); this.timer = setTimeout(() => this.push(), 2500); },
+  later() { clearTimeout(this.timer); this.wait = Math.min(this.wait ? this.wait * 2 : 8000, 120000); this.timer = setTimeout(() => this.push(), this.wait); },
+  async pull() {
+    if (!CIDok() || navigator.onLine === false) return;
+    try {
+      const j = await CID.req("/cid/app?app=dream");
+      if (j && j.data && j.data.state) {
+        const before = JSON.stringify(shareable());
+        S = Object.assign(S, mergeState(S, j.data.state)); saveLocal();
+        this.m.t = j.t;
+        if (JSON.stringify(shareable()) !== before) { softRefresh(); }
+        if (JSON.stringify(shareable()) !== JSON.stringify(j.data.state)) this.m.dirty = true;
+      } else { this.m.t = 0; this.m.dirty = true; }
+      this.keep();
+    } catch (e) { this.m.err = "offline"; this.keep(); }
+  },
+  async push(force, unload) {
+    if (!CIDok()) return;
+    if (!force && !this.m.dirty) return;
+    if (navigator.onLine === false) { this.m.err = "offline"; this.keep(); return; }
+    if (this.busy && !unload) { this.mark(); return; }
+    this.busy = true;
+    const body = JSON.stringify({ data: { v: 1, state: shareable(), report: report() } });
+    try {
+      for (let i = 0; i < 3; i++) {
+        try {
+          const j = await CID.req("/cid/app?app=dream" + (force || !this.m.t ? "" : "&base=" + this.m.t), { method: "POST", body, keepalive: !!unload && body.length < 60000 });
+          this.m.t = j.t; this.m.dirty = false; this.m.last = Date.now(); this.m.err = ""; this.wait = 0; break;
+        } catch (e) {
+          if (e && e.status === 409 && e.data) { S = Object.assign(S, mergeState(S, e.data.state || {})); saveLocal(); this.m.t = e.t; softRefresh(); continue; }
+          throw e;
+        }
+      }
+    } catch (e) {
+      this.m.err = e && e.status === 401 ? "signin" : e && e.status ? (e.error || "error") : "offline";
+      if (e && e.status !== 401) this.later();
+    } finally { this.busy = false; this.keep(); }
+    Ask.flush();
+  }
+};
+
+/* questions: an outbox that survives bad connections. Each question has its own id, so a retry never sends it twice. */
+const Ask = {
+  out: lget(OUTBOX, []), inbox: lget(INBOX, { items: [], replies: [], t: 0 }), busy: false,
+  keep() { lset(OUTBOX, this.out); lset(INBOX, this.inbox); },
+  add(text, lesson) {
+    const id = (Date.now().toString(36) + Math.random().toString(36).slice(2, 10)).slice(0, 20);
+    this.out.push({ id, text, lesson: lesson ? lesson.t : "", lid: lesson ? lesson.id : "", t: Date.now(), st: "wait" });
+    this.keep(); this.flush();
+  },
+  async flush() {
+    if (this.busy || !CIDok() || navigator.onLine === false) return paintAsks();
+    this.busy = true;
+    try {
+      for (const q of this.out.filter(x => x.st === "wait")) {
+        try { await CID.req("/cid/ask", { method: "POST", body: JSON.stringify({ id: q.id, text: q.text, lesson: q.lesson }) }); q.st = "sent"; q.sentAt = Date.now(); this.keep(); }
+        catch (e) { if (e && e.status && e.status !== 429 && e.status !== 401 && e.status < 500) { q.st = "fail"; q.err = e.error || "Not sent"; this.keep(); } else break; }
+      }
+      const j = await CID.req("/cid/ask").catch(() => null);
+      if (j) { this.inbox = { items: j.items || [], replies: j.replies || [], t: Date.now() }; this.keep(); }
+    } finally { this.busy = false; paintAsks(); }
+  },
+  thread() {
+    const mine = new Map();
+    (this.inbox.items || []).forEach(q => mine.set(q.id, { id: q.id, text: q.text, lesson: q.lesson, t: q.t, st: "sent", me: true }));
+    this.out.forEach(q => { if (!mine.has(q.id) || q.st !== "sent") mine.set(q.id, Object.assign({ me: true }, q)); });
+    const all = [...mine.values(), ...(this.inbox.replies || []).map(r => ({ t: r.t, text: r.text, me: false }))];
+    return all.sort((a, b) => a.t - b.t);
+  }
+};
+
+function syncLabel() {
+  if (!CIDok()) return `<span class="dot off"></span>Saved on this device only · <a href="#me">connect c-ID</a>`;
+  const m = Sync.m, waiting = Ask.out.filter(q => q.st === "wait").length;
+  if (navigator.onLine === false || m.err === "offline") return `<span class="dot wait"></span>No internet · saved here, sends by itself later${waiting ? ` · ${waiting} question${waiting > 1 ? "s" : ""} waiting` : ""}`;
+  if (m.err === "signin") return `<span class="dot off"></span>Sign in with c-ID again to keep syncing`;
+  if (m.dirty) return `<span class="dot wait"></span>Syncing…`;
+  return `<span class="dot ok"></span>Synced to your c-ID ${ago(m.last)} · Clive can see it`;
+}
+function paintSync() { $$("[data-sync]").forEach(el => { el.innerHTML = syncLabel(); }); }
+function softRefresh() {
+  const f = document.activeElement; if (f && /TEXTAREA|INPUT|SELECT/.test(f.tagName)) { paintSync(); return; }
+  const h = location.hash.replace(/^#/, "");
+  if (h === "" || h === "shelf" || /^ch-/.test(h) || h === "notes" || h === "me") route(true);
+}
+
+/* "Ask Clive" box: inside each lesson (lesson set) and on the Notes page (lesson null) */
+function askBox(el, lesson) {
+  if (!el) return;
+  el.dataset.ask = lesson ? lesson.id : "*";
+  el.innerHTML = `<div class="askbox">
+    <textarea class="field" rows="3" maxlength="2000" placeholder="${lesson ? `Something unclear in “${esc(lesson.t)}”? Write your question…` : "Write your question for Clive…"}"></textarea>
+    <div class="askrow"><span class="dim small" data-sync>${syncLabel()}</span><button class="btn primary small">Send to Clive ✉</button></div>
+    <div class="thread"></div></div>`;
+  const ta = $("textarea", el);
+  $("button", el).onclick = () => {
+    const t = ta.value.trim(); if (!t) { ta.focus(); return; }
+    Ask.add(t, lesson); ta.value = "";
+    toast(!CIDok() ? "Saved. Sign in with c-ID to send it." : navigator.onLine === false ? "Saved — it sends by itself when you're online ✉" : "Sending to Clive ✉");
+  };
+  paintAsks();
+}
+function paintAsks() {
+  paintSync();
+  $$("[data-ask]").forEach(el => {
+    const lid = el.dataset.ask, th = $(".thread", el); if (!th) return;
+    let items = Ask.thread();
+    if (lid !== "*") items = items.filter(x => x.me ? (x.lid === lid || (byId(lid) && x.lesson === byId(lid).t)) : false);
+    const label = q => q.me ? (q.st === "sent" ? "✓ sent" : q.st === "fail" ? "✗ " + esc(q.err || "not sent") : CIDok() ? "⏳ waiting for internet" : "⏳ sign in with c-ID to send") : "Clive";
+    th.innerHTML = items.length ? items.slice(-30).map(q => `<div class="msg ${q.me ? "me" : "him"}"><div>${esc(q.text).replace(/\n/g, "<br>")}</div><small>${q.lesson && lid === "*" ? esc(q.lesson) + " · " : ""}${new Date(q.t).toLocaleDateString("en-GB", { day: "numeric", month: "short" })} · ${label(q)}</small></div>`).join("")
+      + (lid !== "*" ? `<p class="dim small" style="margin-top:.4rem">Clive's answers arrive in Telegram (@clivedubot) and on the <a href="#notes">Notes</a> page.</p>` : "")
+      : `<p class="dim small">${lid === "*" ? "No questions yet. Clive's answers will appear here and in your @clivedubot chat." : ""}</p>`;
+  });
+}
+
+/* the c-ID card on the Bookplate page */
+function cidPanel(el) {
+  if (!el) return;
+  if (!CIDok()) {
+    el.innerHTML = `<div class="cidbox"><div><b>c-ID</b><p>Sign in once with Telegram through @clivedubot. Your reading saves to your c-ID (safe if you change phones) and Clive can follow your progress and answer your questions.</p></div>
+      <button class="btn primary small" id="cin">Sign in with c-ID</button></div>`;
+    $("#cin", el).onclick = cidSignIn; return;
+  }
+  const u = CID.user || {}, av = CID.avatar ? CID.avatar(u) : "";
+  el.innerHTML = `<div class="cidbox on">${av ? `<img src="${esc(av)}" alt="">` : `<span class="cidav">${esc((u.name || "?")[0])}</span>`}
+    <div><b>${esc(u.name || "Signed in")}</b><small>c-ID ${esc(CID.number ? CID.number(u) : "")}</small><p data-sync>${syncLabel()}</p></div>
+    <div class="cidbtns"><button class="btn ghost small" id="csync">Sync now</button><button class="btn ghost small" id="cout">Sign out</button></div></div>`;
+  $("#csync", el).onclick = async () => { await Sync.pull(); await Sync.push(true); Ask.flush(); toast(Sync.m.err ? "No internet — it'll sync later" : "Synced ✦"); };
+  $("#cout", el).onclick = () => modal(`<h2>Sign out of c-ID?</h2><p>Your reading stays on this device, but it stops reaching Clive until you sign in again.</p><div class="cta-row"><button class="btn primary" id="y">Sign out</button><button class="btn ghost" id="n">Stay signed in</button></div>`, m => {
+    $("#y", m).onclick = () => { CID.signOut(); Sync.m = { t: 0, dirty: false, last: 0, err: "" }; Sync.keep(); closeModal(); route(true); };
+    $("#n", m).onclick = closeModal;
+  });
+}
+
+function startSync() {
+  if (!window.CID) { paintSync(); return; }
+  CID.init({ app: "dream", name: "English for Dream" }).then(async u => {
+    CID.bar({ position: "left:12px;bottom:12px", mobile: "left:auto;right:10px;top:10px;bottom:auto" });
+    if (CID.error) toast(CID.error);
+    if (CID.fresh && u) {
+      toast(`Signed in with c-ID ✦ Clive can now follow your reading`);
+      if (!S.name && u.name) { S.name = String(u.name).slice(0, 30); stamp("prefs"); saveLocal(); }
+      closeModal();
+    }
+    if (CIDok()) { await Sync.pull(); await Sync.push(); Ask.flush(); }
+    softRefresh();
+  });
+  addEventListener("online", () => { Sync.wait = 0; Sync.m.err = ""; Sync.pull().then(() => Sync.push()); Ask.flush(); });
+  addEventListener("offline", () => { Sync.m.err = "offline"; Sync.keep(); });
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "hidden") Sync.push(false, true);
+    else if (CIDok()) { Sync.pull().then(() => Sync.push()); Ask.flush(); }
+  });
+  addEventListener("pagehide", () => Sync.push(false, true));
+  setInterval(() => { if (CIDok() && (Sync.m.dirty || Ask.out.some(q => q.st === "wait"))) { Sync.push(); Ask.flush(); } }, 60000);
+}
+
+/* works offline after the first visit */
+if ("serviceWorker" in navigator && location.protocol === "https:") addEventListener("load", () => navigator.serviceWorker.register("sw.js").catch(() => {}));
+
 /* ---------- boot ---------- */
 let booted = false;
 route();
+startSync();
 opening(() => { if (booted) return; booted = true; welcome(); });
+
 })();
