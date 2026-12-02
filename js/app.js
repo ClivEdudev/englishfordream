@@ -147,7 +147,7 @@ function home() {
   </section>
 
   ${!CIDok() ? `<section class="connect">
-    <div><b>Let Clive follow your reading.</b> Sign in once with your c-ID (through Telegram, @clivedubot). Your progress saves to your c-ID, and you can ask Clive questions from any lesson.</div>
+    <div><b>Keep your reading safe.</b> Sign in once with your c-ID (through Telegram, @clivedubot). Your progress saves to your c-ID, and you can ask Clive questions from any lesson.</div>
     <button class="btn primary small" data-cidin>Sign in with c-ID</button>
   </section>` : ""}
 
@@ -573,7 +573,7 @@ async function welcome() {
     <input class="name-in" id="wn" maxlength="30" placeholder="your name" autocomplete="given-name">
     <div class="row" style="text-align:left"><label>When is your CEFR exam? (a guess is fine)</label><input class="field" type="date" id="wd" value="${S.examDate}"></div>
     <div class="cta-row" style="justify-content:center"><button class="btn primary" id="wcid">Sign in with c-ID ✦</button><button class="btn ghost" id="wgo">Later — just open it</button></div>
-    <p style="font-size:.78rem;color:var(--ink2);margin-top:1rem">c-ID signs you in through Telegram (@clivedubot). Your progress is kept safe and Clive can see how you're doing and answer your questions.</p></div>`, m => {
+    <p style="font-size:.78rem;color:var(--ink2);margin-top:1rem">c-ID signs you in through Telegram (@clivedubot). Your progress is kept safe on every device, and you can ask Clive questions.</p></div>`, m => {
     const keep = () => { const v = $("#wn", m).value.trim(); if (!v) { $("#wn", m).focus(); toast("Just your name — for the bookplate"); return false; }
       S.name = v; S.examDate = $("#wd", m).value || DEF.examDate; stamp("prefs"); save(); return v; };
     const go = () => { const v = keep(); if (!v) return; closeModal(); route(); toast(`Welcome to your library, ${v} ❦`); };
@@ -785,7 +785,7 @@ function syncLabel() {
   if (navigator.onLine === false || m.err === "offline") return `<span class="dot wait"></span>No internet · saved here, sends by itself later${waiting ? ` · ${waiting} question${waiting > 1 ? "s" : ""} waiting` : ""}`;
   if (m.err === "signin") return `<span class="dot off"></span>Sign in with c-ID again to keep syncing`;
   if (m.dirty || !m.last) return `<span class="dot wait"></span>Syncing…`;
-  return `<span class="dot ok"></span>Synced to your c-ID ${ago(m.last)} · Clive can see it`;
+  return `<span class="dot ok"></span>Synced to your c-ID ${ago(m.last)}`;
 }
 function paintSync() { $$("[data-sync]").forEach(el => { el.innerHTML = syncLabel(); }); }
 function softRefresh() {
@@ -827,7 +827,7 @@ function paintAsks() {
 function cidPanel(el) {
   if (!el) return;
   if (!CIDok()) {
-    el.innerHTML = `<div class="cidbox"><div><b>c-ID</b><p>Sign in once with Telegram through @clivedubot. Your reading saves to your c-ID (safe if you change phones) and Clive can follow your progress and answer your questions.</p></div>
+    el.innerHTML = `<div class="cidbox"><div><b>c-ID</b><p>Sign in once with Telegram through @clivedubot. Your reading saves to your c-ID (safe if you change phones), and you can ask Clive questions.</p></div>
       <button class="btn primary small" id="cin">Sign in with c-ID</button></div>`;
     $("#cin", el).onclick = cidSignIn; return;
   }
@@ -848,7 +848,7 @@ function startSync() {
     CID.bar({ position: "left:12px;bottom:12px", mobile: "left:auto;right:10px;top:10px;bottom:auto" });
     if (CID.error) toast(CID.error);
     if (CID.fresh && u) {
-      toast(`Signed in with c-ID ✦ Clive can now follow your reading`);
+      toast(`Signed in with c-ID ✦ Your reading is saved`);
       if (!S.name && u.name) { S.name = String(u.name).slice(0, 30); stamp("prefs"); saveLocal(); }
       closeModal();
     }
